@@ -85,6 +85,10 @@ def parse_args():
     p.add_argument("--sampler", default="sde", choices=["sde", "ode", "dpmpp"])
     p.add_argument("--num_sample_steps", type=int, default=32)
     p.add_argument("--rescaled_phi", type=float, default=0.7)
+    p.add_argument("--guidance_mode", type=str, default="orthogonal",
+                   choices=["orthogonal", "full"],
+                   help="orthogonal keeps classifier-free-guidance's orthogonal update only; "
+                        "full uses the complete conditional update")
 
     p.add_argument("--grades", type=int, nargs="+", default=[0, 4])
     p.add_argument("--nfake", type=int, default=64)
@@ -156,6 +160,9 @@ def main():
 
         rows.append({
             "cond_scale": cs, "grade": "{}-{}".format(g0, g1),
+            "guidance_mode": args.guidance_mode,
+            "use_y2cov": bool(args.use_y2cov),
+            "y2cov_hy_weight_test": args.y2cov_hy_weight_test,
             "n_per_grade": len(a), "rf_binary_acc": rf_acc,
             **{"d_" + f: ds[f] for f in FEAT_NAMES},
             **{"{}_{}".format(f, "g{}".format(g0)): a[:, i].mean() for i, f in enumerate(FEAT_NAMES)},

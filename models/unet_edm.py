@@ -433,6 +433,7 @@ class UNet_EDM(torch.nn.Module):
     ):
         super().__init__()
         self.cond_drop_prob = cond_drop_prob
+        self.guidance_remove_parallel = True
         emb_channels = model_channels * channel_mult_emb
         init = dict(init_mode='kaiming_uniform', init_weight=np.sqrt(1/3), init_bias=np.sqrt(1/3))
         init_zero = dict(init_mode='kaiming_uniform', init_weight=0, init_bias=0)
@@ -560,10 +561,12 @@ class UNet_EDM(torch.nn.Module):
         *args,
         cond_scale = 1.,
         rescaled_phi = 0.,
-        remove_parallel_component = True,
+        remove_parallel_component = None,
         keep_parallel_frac = 0.,
         **kwargs
     ):
+        if remove_parallel_component is None:
+            remove_parallel_component = getattr(self, "guidance_remove_parallel", True)
         logits = self.forward(*args, cond_drop_prob = 0., **kwargs)
 
         if cond_scale == 1:

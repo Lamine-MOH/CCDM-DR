@@ -106,6 +106,10 @@ def parse_args():
     p.add_argument("--num_sample_steps", type=int, default=32)
     p.add_argument("--cond_scale", type=float, default=1.5)
     p.add_argument("--rescaled_phi", type=float, default=0.7)
+    p.add_argument("--guidance_mode", type=str, default="orthogonal",
+                   choices=["orthogonal", "full"],
+                   help="orthogonal keeps classifier-free-guidance's orthogonal update only; "
+                        "full uses the complete conditional update")
 
     # what to generate
     p.add_argument("--grades", type=int, nargs="+", default=[0, 1, 2, 3, 4])
@@ -286,6 +290,7 @@ def build_diffusion(args, fn_y2sigma_data, fn_y2cov):
             model_config["data"]["num_channels"], args.num_channels))
 
     unet = UNet_EDM(**model_config["model"])
+    unet.guidance_remove_parallel = (getattr(args, "guidance_mode", "orthogonal") != "full")
 
     aux_loss_params = {
         "use_aux_reg_loss": False,
@@ -435,6 +440,7 @@ def main():
         f.attrs["max_label"] = args.max_label
         f.attrs["sampler"] = args.sampler
         f.attrs["num_sample_steps"] = args.num_sample_steps
+        f.attrs["guidance_mode"] = args.guidance_mode
         f.attrs["seed"] = args.seed
         f.attrs["reseed_per_grade"] = bool(args.reseed_per_grade)
         f.attrs["edm_sigma_data_type"] = sigma_type
