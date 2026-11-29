@@ -428,11 +428,13 @@ class UNet_EDM(torch.nn.Module):
         attn_resolutions    = [32,16,8],    # List of resolutions with self-attention.
         dropout             = 0.10,         # dropout rate for resblock not for condition drop
         cond_drop_prob      = 0.10,         # Dropout probability of labels for classifier-free guidance.
+        cond_norm           = 'layernorm',  # Normalization in the label-conditioning map.
         
         self_condition = False,             #not used. for compatibility only
     ):
         super().__init__()
         self.cond_drop_prob = cond_drop_prob
+        self.cond_norm = cond_norm
         self.guidance_remove_parallel = True
         emb_channels = model_channels * channel_mult_emb
         init = dict(init_mode='kaiming_uniform', init_weight=np.sqrt(1/3), init_bias=np.sqrt(1/3))
@@ -456,9 +458,18 @@ class UNet_EDM(torch.nn.Module):
         ## null_cond_emb in (https://github.com/lucidrains/denoising-diffusion-pytorch/blob/1d9d8dffb72e02172da8a77bee039b1c72b7c6d5/denoising_diffusion_pytorch/classifier_free_guidance.py#L330) is defined as torch.randn with requires_grad=True
         self.null_cond_emb = nn.Parameter(-1*torch.abs(torch.randn(label_dim)), requires_grad=True)
         
+        if cond_norm == 'layernorm':
+            cond_norm_layer = nn.LayerNorm(emb_channels//2)
+        elif cond_norm == 'batchnorm':
+            cond_norm_layer = nn.BatchNorm1d(emb_channels//2)
+        elif cond_norm == 'none':
+            cond_norm_layer = nn.Identity()
+        else:
+            raise ValueError("Unsupported cond_norm: {}".format(cond_norm))
+
         self.cond_map = nn.Sequential(
             nn.Linear(label_dim, emb_channels//2),
-            nn.LayerNorm(emb_channels//2),
+            cond_norm_layer,
             nn.SiLU(),
         )
         

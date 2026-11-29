@@ -68,6 +68,10 @@ def parse_args():
     p.add_argument("--y2h_ckpt_name", type=str, default="ckpt_mlp_y2h_epoch_500.pth")
     p.add_argument("--y2cov_ckpt_name", type=str, default="ckpt_cnn_y2cov_epoch_500.pth")
     p.add_argument("--dim_embed", type=int, default=128)
+    p.add_argument("--cond_norm", type=str, default=None,
+                   choices=["layernorm", "batchnorm", "none"],
+                   help="cond_map normalization used by the checkpoint; "
+                        "default keeps the model-config/default value")
     p.add_argument("--use_y2cov", action=argparse.BooleanOptionalAction, default=True,
                    help="must match training; DR configs train with y2cov (--no-use_y2cov to disable)")
     p.add_argument("--y2cov_hy_weight_train", type=float, default=0.05)
@@ -289,6 +293,10 @@ def build_diffusion(args, fn_y2sigma_data, fn_y2cov):
         raise ValueError("yaml num_channels {} != --num_channels {}".format(
             model_config["data"]["num_channels"], args.num_channels))
 
+    cond_norm = getattr(args, "cond_norm", None)
+    if cond_norm is not None:
+        model_config["model"]["cond_norm"] = cond_norm
+
     unet = UNet_EDM(**model_config["model"])
     unet.guidance_remove_parallel = (getattr(args, "guidance_mode", "orthogonal") != "full")
 
@@ -441,6 +449,7 @@ def main():
         f.attrs["sampler"] = args.sampler
         f.attrs["num_sample_steps"] = args.num_sample_steps
         f.attrs["guidance_mode"] = args.guidance_mode
+        f.attrs["cond_norm"] = getattr(args, "cond_norm", None) or "layernorm"
         f.attrs["seed"] = args.seed
         f.attrs["reseed_per_grade"] = bool(args.reseed_per_grade)
         f.attrs["edm_sigma_data_type"] = sigma_type

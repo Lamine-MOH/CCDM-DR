@@ -111,6 +111,21 @@ def rf_separability(features, labels, n_splits=5, n_estimators=200, random_state
     return float(scores.mean()), float(scores.std())
 
 
+def rf_confusion(features, labels, n_splits=5, n_estimators=200, random_state=111):
+    """Out-of-fold confusion matrix and per-class recall."""
+    from sklearn.metrics import confusion_matrix, recall_score
+    from sklearn.model_selection import cross_val_predict
+
+    labels = np.asarray(labels)
+    classes = np.unique(labels)
+    clf = RandomForestClassifier(n_estimators=n_estimators, random_state=random_state, n_jobs=-1)
+    skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
+    pred = cross_val_predict(clf, features, labels, cv=skf, n_jobs=-1)
+    cm = confusion_matrix(labels, pred, labels=classes)
+    recalls = recall_score(labels, pred, labels=classes, average=None, zero_division=0)
+    return classes, cm, recalls
+
+
 def row_labels(n_rows, max_label):
     return np.array([r * max_label / (n_rows - 1) for r in range(n_rows)])
 
@@ -150,6 +165,8 @@ def main():
 
     summaries = []
     per_rows = []
+    confusion_rows = []
+    per_class_rows = []
     for fname in png_files:
         m = re.match(r"^sample_(ode|sde)_(\d+)\.png$", fname)
         sampler, step = m.group(1), int(m.group(2))
@@ -158,6 +175,19 @@ def main():
         )
         labels = np.repeat(grade_of_row, n_cols)
         acc, acc_std = rf_separability(feats, labels, random_state=args.seed)
+        classes, cm, recalls = rf_confusion(feats, labels, random_state=args.seed)
+
+        for i, true_grade in enumerate(classes):
+            for j, pred_grade in enumerate(classes):
+                confusion_rows.append({
+                    "step": step, "sampler": sampler,
+                    "true_grade": int(true_grade), "pred_grade": int(pred_grade),
+                    "count": int(cm[i, j]),
+                })
+            per_class_rows.append({
+                "step": step, "sampler": sampler, "grade": int(true_grade),
+                "support": int(cm[i].sum()), "recall": float(recalls[i]),
+            })
 
         df_img = pd.DataFrame(feats, columns=["brightness", "R", "G", "B", "std", "RminusG", "edge_mag"])
         df_img["label"] = np.repeat(row_labels_arr, n_cols)
@@ -178,6 +208,8 @@ def main():
     summary_df = pd.DataFrame(summaries).sort_values(["step", "sampler"])
     summary_df.to_csv(os.path.join(args.out_dir, "per_step_summary.csv"), index=False)
     pd.concat(per_rows).to_csv(os.path.join(args.out_dir, "per_row_features.csv"), index=False)
+    pd.DataFrame(confusion_rows).to_csv(os.path.join(args.out_dir, "trace_confusion.csv"), index=False)
+    pd.DataFrame(per_class_rows).to_csv(os.path.join(args.out_dir, "trace_per_class.csv"), index=False)
 
     # real reference (same features, balanced per grade)
     real_ref = None
@@ -246,7 +278,8 @@ def main():
     with open(os.path.join(args.out_dir, "trace_report.md"), "w") as f:
         f.write("\n".join(lines) + "\n")
 
-    print(f"\n wrote: {args.out_dir}/per_step_summary.csv, per_row_features.csv, trace_report.md, trace_plot.png")
+    print(f"\n wrote: {args.out_dir}/per_step_summary.csv, per_row_features.csv, "
+          f"trace_confusion.csv, trace_per_class.csv, trace_report.md, trace_plot.png")
 
 
 if __name__ == "__main__":

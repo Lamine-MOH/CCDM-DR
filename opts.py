@@ -39,6 +39,10 @@ def parse_opts():
     parser.add_argument('--cond_drop_prob', type=float, default=None,
                         help='override the model-config cond_drop_prob (label dropout for CFG). '
                              'Default None keeps the YAML value.')
+    parser.add_argument('--cond_norm', type=str, default=None,
+                        choices=['layernorm', 'batchnorm', 'none'],
+                        help='override the UNet cond_map normalization. '
+                             'Default None keeps the model-config/default value.')
     
     ## EDM configs
     parser.add_argument('--edm_sigma_min', type=float, default=0.002) # min noise level

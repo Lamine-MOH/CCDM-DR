@@ -83,6 +83,12 @@ if args.cond_drop_prob is not None:
     model_config["model"]["cond_drop_prob"] = float(args.cond_drop_prob)
     print("\n Overriding cond_drop_prob: {}".format(model_config["model"]["cond_drop_prob"]))
 
+if args.cond_norm is not None:
+    if model_config["name"] != "UNet_EDM":
+        raise ValueError("--cond_norm is only supported for UNet_EDM")
+    model_config["model"]["cond_norm"] = args.cond_norm
+    print("\n Overriding cond_norm: {}".format(model_config["model"]["cond_norm"]))
+
 #######################################################################################
 '''                                Output folders                                  '''
 #######################################################################################
