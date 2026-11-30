@@ -32,6 +32,7 @@ Example:
 """
 
 import argparse
+import math
 import os
 import json
 
@@ -68,6 +69,9 @@ def parse_args():
     p.add_argument("--y2h_ckpt_name", type=str, default="ckpt_mlp_y2h_epoch_500.pth")
     p.add_argument("--y2cov_ckpt_name", type=str, default="ckpt_cnn_y2cov_epoch_500.pth")
     p.add_argument("--dim_embed", type=int, default=128)
+    p.add_argument("--y2h_embed_type", type=str, default="resnet",
+                   choices=["resnet", "sinusoidal"],
+                   help="label-to-hidden encoder used by the checkpoint")
     p.add_argument("--cond_norm", type=str, default=None,
                    choices=["layernorm", "batchnorm", "none"],
                    help="cond_map normalization used by the checkpoint; "
@@ -242,27 +246,45 @@ def load_embed_net(module, ckpt_path, device):
 
 
 def make_embed_fns(args, device):
-    """Returns (fn_y2h, fn_y2cov) replicating LabelEmbed.fn_y2h / fn_y2cov
-    for the 'resnet' embedding type, WITHOUT needing the training dataset."""
+    """Returns (fn_y2h, fn_y2cov) replicating LabelEmbed.fn_y2h / fn_y2cov,
+    WITHOUT needing the training dataset."""
 
-    if args.path_y2h is None:
-        args.path_y2h = os.path.join(args.root_path, "output/DRGrading_{}/model_y2h".format(args.image_size))
-    if args.path_y2cov is None:
-        args.path_y2cov = os.path.join(args.root_path, "output/DRGrading_{}/model_y2cov".format(args.image_size))
+    y2h_embed_type = getattr(args, "y2h_embed_type", "resnet")
+    if y2h_embed_type == "resnet":
+        if args.path_y2h is None:
+            args.path_y2h = os.path.join(args.root_path, "output/DRGrading_{}/model_y2h".format(args.image_size))
 
-    y2h_ckpt = os.path.join(args.path_y2h, args.y2h_ckpt_name)
-    if not os.path.isfile(y2h_ckpt):
-        raise FileNotFoundError(
-            "Embedding checkpoint missing: {}\nIt is NOT stored in model-*.pt. "
-            "Copy the model_y2h/ and model_y2cov/ folders from the training machine.".format(y2h_ckpt))
+        y2h_ckpt = os.path.join(args.path_y2h, args.y2h_ckpt_name)
+        if not os.path.isfile(y2h_ckpt):
+            raise FileNotFoundError(
+                "Embedding checkpoint missing: {}\nIt is NOT stored in model-*.pt. "
+                "Copy the model_y2h/ and model_y2cov/ folders from the training machine.".format(y2h_ckpt))
 
-    net_y2h = load_embed_net(model_y2h(dim_embed=args.dim_embed), y2h_ckpt, device)
+        net_y2h = load_embed_net(model_y2h(dim_embed=args.dim_embed), y2h_ckpt, device)
 
-    def fn_y2h(labels):
-        with torch.no_grad():
-            return net_y2h(labels.to(device))
+        def fn_y2h(labels):
+            with torch.no_grad():
+                return net_y2h(labels.to(device))
+    elif y2h_embed_type == "sinusoidal":
+        def fn_y2h(labels):
+            embed_dim = args.dim_embed
+            max_period = 10000
+            labels = labels.view(len(labels))
+            half = embed_dim // 2
+            freqs = torch.exp(
+                -math.log(max_period) * torch.arange(start=0, end=half, dtype=torch.float32) / half
+            ).to(device=labels.device)
+            args_ = labels[:, None].float() * freqs[None]
+            embedding = torch.cat([torch.cos(args_), torch.sin(args_)], dim=-1)
+            if embed_dim % 2:
+                embedding = torch.cat([embedding, torch.zeros_like(embedding[:, :1])], dim=-1)
+            return (embedding + 1) / 2
+    else:
+        raise ValueError("Unsupported y2h_embed_type: {}".format(y2h_embed_type))
 
     if args.use_y2cov:
+        if args.path_y2cov is None:
+            args.path_y2cov = os.path.join(args.root_path, "output/DRGrading_{}/model_y2cov".format(args.image_size))
         y2cov_ckpt = os.path.join(args.path_y2cov, args.y2cov_ckpt_name)
         if not os.path.isfile(y2cov_ckpt):
             raise FileNotFoundError(
@@ -450,6 +472,7 @@ def main():
         f.attrs["num_sample_steps"] = args.num_sample_steps
         f.attrs["guidance_mode"] = args.guidance_mode
         f.attrs["cond_norm"] = getattr(args, "cond_norm", None) or "layernorm"
+        f.attrs["y2h_embed_type"] = getattr(args, "y2h_embed_type", "resnet")
         f.attrs["seed"] = args.seed
         f.attrs["reseed_per_grade"] = bool(args.reseed_per_grade)
         f.attrs["edm_sigma_data_type"] = sigma_type

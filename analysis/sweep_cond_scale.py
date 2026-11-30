@@ -58,6 +58,9 @@ def parse_args():
     p.add_argument("--y2h_ckpt_name", default="ckpt_mlp_y2h_epoch_500.pth")
     p.add_argument("--y2cov_ckpt_name", default="ckpt_cnn_y2cov_epoch_500.pth")
     p.add_argument("--dim_embed", type=int, default=128)
+    p.add_argument("--y2h_embed_type", type=str, default="resnet",
+                   choices=["resnet", "sinusoidal"],
+                   help="label-to-hidden encoder used by the checkpoint")
     p.add_argument("--cond_norm", type=str, default=None,
                    choices=["layernorm", "batchnorm", "none"],
                    help="cond_map normalization used by the checkpoint; "
@@ -166,6 +169,7 @@ def main():
             "cond_scale": cs, "grade": "{}-{}".format(g0, g1),
             "guidance_mode": args.guidance_mode,
             "cond_norm": getattr(args, "cond_norm", None) or "layernorm",
+            "y2h_embed_type": getattr(args, "y2h_embed_type", "resnet"),
             "use_y2cov": bool(args.use_y2cov),
             "y2cov_hy_weight_test": args.y2cov_hy_weight_test,
             "n_per_grade": len(a), "rf_binary_acc": rf_acc,

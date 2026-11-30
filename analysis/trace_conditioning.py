@@ -232,7 +232,28 @@ def main():
                     im = imgs[i].transpose(1, 2, 0).astype(np.float32)
                     real_feats.append(per_image_features(im))
                     real_labs.append(g)
-            real_ref, real_std = rf_separability(np.array(real_feats), np.array(real_labs), random_state=args.seed)
+            real_feats = np.array(real_feats)
+            real_labs = np.array(real_labs)
+            real_ref, real_std = rf_separability(real_feats, real_labs, random_state=args.seed)
+            real_classes, real_cm, real_recalls = rf_confusion(real_feats, real_labs, random_state=args.seed)
+
+            real_confusion_rows = []
+            real_per_class_rows = []
+            for i, true_grade in enumerate(real_classes):
+                for j, pred_grade in enumerate(real_classes):
+                    real_confusion_rows.append({
+                        "true_grade": int(true_grade), "pred_grade": int(pred_grade),
+                        "count": int(real_cm[i, j]),
+                    })
+                real_per_class_rows.append({
+                    "grade": int(true_grade), "support": int(real_cm[i].sum()),
+                    "recall": float(real_recalls[i]),
+                })
+            pd.DataFrame(real_confusion_rows).to_csv(
+                os.path.join(args.out_dir, "real_trace_confusion.csv"), index=False)
+            pd.DataFrame(real_per_class_rows).to_csv(
+                os.path.join(args.out_dir, "real_trace_per_class.csv"), index=False)
+
             print(f"  real train reference (balanced {args.cap_per_grade}/grade): rf_cv_acc={real_ref:.3f}")
 
     # plot
@@ -279,7 +300,8 @@ def main():
         f.write("\n".join(lines) + "\n")
 
     print(f"\n wrote: {args.out_dir}/per_step_summary.csv, per_row_features.csv, "
-          f"trace_confusion.csv, trace_per_class.csv, trace_report.md, trace_plot.png")
+          f"trace_confusion.csv, trace_per_class.csv, trace_report.md, trace_plot.png"
+          + (", real_trace_confusion.csv, real_trace_per_class.csv" if real_ref is not None else ""))
 
 
 if __name__ == "__main__":
