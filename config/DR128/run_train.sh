@@ -23,6 +23,8 @@ shift 2
 #   --dr_aug none|hflip|hvflip|rot90|all
 #   --edm_sigma_data_type default|global|local
 #   --loss_weight_legacy (pre-Tier-3 sqrt loss weighting)
+#   --cond_norm layernorm|batchnorm|none
+#   --num_img_per_label_after_replica N
 #   --train_mixed_precision no|fp16|bf16|auto
 #   --cond_drop_prob F --setting_name NAME
 NUM_STEPS=150000
@@ -45,6 +47,8 @@ SIGMA_DATA_TYPE=default
 MIXED_PRECISION=fp16
 COND_DROP_PROB=""
 LOSS_WEIGHT_LEGACY=0
+COND_NORM=""
+NUM_IMG_REPLICA=1000
 
 while [[ $# -gt 0 ]]; do
     case $1 in
@@ -66,6 +70,8 @@ while [[ $# -gt 0 ]]; do
         --edm_sigma_data_type) SIGMA_DATA_TYPE="$2"; shift 2 ;;
         --train_mixed_precision) MIXED_PRECISION="$2"; shift 2 ;;
         --cond_drop_prob)     COND_DROP_PROB="$2"; shift 2 ;;
+        --cond_norm)          COND_NORM="$2"; shift 2 ;;
+        --num_img_per_label_after_replica) NUM_IMG_REPLICA="$2"; shift 2 ;;
         --loss_weight_legacy) LOSS_WEIGHT_LEGACY=1; shift ;;
         --skip_final_sampling) SKIP_FINAL_SAMPLING=1; shift ;;
         *) echo "Unknown option: $1"; exit 1 ;;
@@ -85,6 +91,11 @@ fi
 LOSS_WEIGHT_FLAG=""
 if [ "$LOSS_WEIGHT_LEGACY" -eq 1 ]; then
     LOSS_WEIGHT_FLAG="--loss_weight_legacy"
+fi
+
+COND_NORM_FLAG=""
+if [ -n "$COND_NORM" ]; then
+    COND_NORM_FLAG="--cond_norm $COND_NORM"
 fi
 
 # Grades are discrete/ordinal (0-4) with typically severe class imbalance
@@ -111,7 +122,7 @@ python main.py \
     --use_y2cov --y2cov_hy_weight_train 0.05 --y2cov_hy_weight_test 0.05 --y2cov_embed_type "resnet" --net_embed_y2cov_y2emb "cnn" \
     --epoch_cnn_embed 200 --epoch_cnn_embed_y2cov 200 --epoch_net_y2h 500 --epoch_net_y2cov 500 \
     --batch_size_embed 256 --batch_size_embed_y2cov 256 \
-    --num_img_per_label_after_replica 1000 \
+    --num_img_per_label_after_replica $NUM_IMG_REPLICA \
     --train_frac $TRAIN_FRAC --train_subset_seed $TRAIN_SUBSET_SEED --train_subset_scope $TRAIN_SUBSET_SCOPE \
     --train_num_steps $NUM_STEPS --stop_at_step $STOP_AT_STEP --resume_step $RESUME_STEP --train_lr 1e-4 \
     --lr_schedule $LR_SCHEDULE --lr_warmup_steps $LR_WARMUP --lr_min_lr_frac $LR_MIN_FRAC \
@@ -119,6 +130,7 @@ python main.py \
     --dr_aug $DR_AUG \
     $COND_DROP_FLAG \
     $LOSS_WEIGHT_FLAG \
+    $COND_NORM_FLAG \
     --train_batch_size $BATCH_SIZE --gradient_accumulate_every $GRAD_ACCUM \
     --train_amp --train_mixed_precision $MIXED_PRECISION \
     --kernel_sigma $SIGMA --threshold_type $TYPE --kappa $KAPPA \
